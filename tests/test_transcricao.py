@@ -7,7 +7,7 @@ import pytest
 # Permite rodar os testes sem a biblioteca da AssemblyAI instalada
 sys.modules.setdefault("assemblyai", types.ModuleType("assemblyai"))
 
-import transcricao  # noqa: E402
+import transcricao
 
 
 def test_dividir_em_blocos_respeita_tamanho():
@@ -32,9 +32,11 @@ def test_revisar_bloco_devolve_texto():
 def test_revisar_bloco_tenta_de_novo_e_falha(monkeypatch):
     monkeypatch.setattr(transcricao.time, "sleep", lambda s: None)
     erro = transcricao.requests.ConnectionError("sem rede")
-    with mock.patch.object(transcricao.requests, "post", side_effect=erro) as post:
-        with pytest.raises(RuntimeError):
-            transcricao.revisar_bloco("bloco", "chave")
+    with (
+        mock.patch.object(transcricao.requests, "post", side_effect=erro) as post,
+        pytest.raises(RuntimeError),
+    ):
+        transcricao.revisar_bloco("bloco", "chave")
     assert post.call_count == transcricao.TENTATIVAS
 
 
