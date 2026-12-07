@@ -1,88 +1,132 @@
+"""Transcrição de reuniões, assembleias e palestras com identificação de palestrantes.
+
+Fluxo:
+1. O áudio é transcrito pela AssemblyAI, separando o que cada palestrante disse.
+2. O texto é dividido em blocos e revisado pelo Gemini (Google), que corrige
+   gramática e organiza o conteúdo em ata, palestra ou letra de música.
+3. O resultado é salvo em um arquivo .txt.
+
+Uso:
+    python transcricao.py reuniao.mp3
+    python transcricao.py reuniao.mp3 -o ata.txt
+"""
+
+import argparse
 import os
 import sys
+import time
+from pathlib import Path
 
 import assemblyai as aai
 import requests
 
 try:
     from dotenv import load_dotenv
-    load_dotenv()
-except ImportError:
-    pass
+except ImportError:  # python-dotenv é opcional: as variáveis podem vir do sistema
+    load_dotenv = None
 
-# CONFIGURAÇÕES
-# As chaves NUNCA ficam no código: vêm de variáveis de ambiente ou do arquivo .env
-# (veja .env.example). O .env está no .gitignore e não vai para o GitHub.
-GOOGLE_API_KEY = os.environ.get("GOOGLE_API_KEY")
-ASSEMBLYAI_API_KEY = os.environ.get("ASSEMBLYAI_API_KEY")
+GEMINI_MODELO = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash")
+GEMINI_URL = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODELO}:generateContent"
+TAMANHO_MAXIMO_BLOCO = 12_000  # caracteres enviados ao Gemini por vez
+TENTATIVAS = 3
+TIMEOUT_SEGUNDOS = 120
 
-if not GOOGLE_API_KEY or not ASSEMBLYAI_API_KEY:
-    sys.exit("Defina GOOGLE_API_KEY e ASSEMBLYAI_API_KEY no arquivo .env (veja .env.example).")
+PROMPT_REVISAO = (
+    "Analise o texto a seguir.\n"
+    "1. IDENTIFICAÇÃO: é uma música, uma reunião de trabalho, uma palestra ou uma conversa informal?\n"
+    "2. FORMATAÇÃO:\n"
+    "   - Se for MÚSICA: ignore os 'Palestrantes', remova marcações de tempo e estruture como letra "
+    "(versos, refrão, ponte).\n"
+    "   - Se for REUNIÃO/CONVERSA: mantenha os palestrantes e estruture como ata, com tópicos e decisões.\n"
+    "   - Se for PALESTRA: formate com introdução, tópicos de desenvolvimento e conclusão.\n"
+    "3. REGRA GERAL: não resuma o conteúdo, mantenha as informações originais e corrija apenas "
+    "gramática e ortografia.\n\n"
+    "Texto:\n\n"
+)
 
-aai.settings.api_key = ASSEMBLYAI_API_KEY
 
-if len(sys.argv) < 2:
-    sys.exit("Uso: python transcricao.py <arquivo_de_audio> [arquivo_de_saida.txt]")
+def carregar_chaves():
+    """Lê as chaves de API do ambiente (ou do arquivo .env). Encerra se faltar alguma."""
+    if load_dotenv:
+        load_dotenv()
+    google = os.environ.get("GOOGLE_API_KEY")
+    assemblyai = os.environ.get("ASSEMBLYAI_API_KEY")
+    faltando = [nome for nome, valor in
+                (("GOOGLE_API_KEY", google), ("ASSEMBLYAI_API_KEY", assemblyai)) if not valor]
+    if faltando:
+        sys.exit(f"Faltam as variáveis {', '.join(faltando)}. Crie o arquivo .env a partir do .env.example.")
+    return google, assemblyai
 
-caminho_audio = sys.argv[1]
-caminho_saida = sys.argv[2] if len(sys.argv) > 2 else os.path.splitext(caminho_audio)[0] + "_transcricao.txt"
 
-def dividir_em_blocos(texto, caracteres_max=12000):
-    paragrafos = texto.split('\n')
-    blocos = []
-    bloco_atual = ""
-    for p in paragrafos:
-        if len(bloco_atual) + len(p) < caracteres_max:
-            bloco_atual += p + "\n"
-        else:
-            blocos.append(bloco_atual)
-            bloco_atual = p + "\n"
-    blocos.append(bloco_atual)
+def dividir_em_blocos(texto, tamanho_maximo=TAMANHO_MAXIMO_BLOCO):
+    """Divide o texto em blocos de até `tamanho_maximo` caracteres, sem cortar parágrafos."""
+    blocos, atual = [], ""
+    for paragrafo in texto.split("\n"):
+        if atual and len(atual) + len(paragrafo) >= tamanho_maximo:
+            blocos.append(atual)
+            atual = ""
+        atual += paragrafo + "\n"
+    if atual.strip():
+        blocos.append(atual)
     return blocos
 
-print("Iniciando processamento com Identificação Automática...")
 
-try:
-    transcritor = aai.Transcriber()
+def transcrever(caminho_audio):
+    """Transcreve o áudio em português, com uma linha por fala de cada palestrante."""
     config = aai.TranscriptionConfig(speaker_labels=True, language_code="pt")
-    
-    print("Transcrevendo...")
-    transcricao = transcritor.transcribe(caminho_audio, config=config)
-    texto_completo = "\n".join([f"Palestrante {f.speaker}: {f.text}" for f in transcricao.utterances])
+    transcricao = aai.Transcriber().transcribe(str(caminho_audio), config=config)
+    if transcricao.status == aai.TranscriptStatus.error:
+        raise RuntimeError(f"A AssemblyAI não conseguiu transcrever: {transcricao.error}")
+    return "\n".join(f"Palestrante {fala.speaker}: {fala.text}" for fala in transcricao.utterances or [])
 
-    blocos = dividir_em_blocos(texto_completo)
-    
-    texto_final_revisado = ""
-    url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent"
-    headers = {"x-goog-api-key": GOOGLE_API_KEY, "Content-Type": "application/json"}
 
-    for i, bloco in enumerate(blocos):
-        print(f"-> Processando bloco {i+1}/{len(blocos)}...")
-        
-        # --- PROMPT INTELIGENTE ---
-        comando = (
-            "Analise o texto a seguir. "
-            "1. IDENTIFICAÇÃO: É uma música, uma reunião de trabalho, uma palestra ou uma conversa informal? "
-            "2. FORMATAÇÃO: "
-            "   - Se for MÚSICA: Ignore os 'Palestrantes', remova tags de tempo, e estruture como letra (Versos, Refrão, Ponte). "
-            "   - Se for REUNIÃO/CONVERSA: Mantenha os palestrantes, estruture como ata com tópicos e decisões. "
-            "   - Se for PALESTRA: Formate com introdução, tópicos de desenvolvimento e conclusão. "
-            "3. REGRA GERAL: Não resuma o conteúdo, mantenha as informações originais, corrija apenas gramática e ortografia. "
-            "Texto:\n\n" + bloco
-        )
-        
-        payload = {"contents": [{"parts": [{"text": comando}]}]}
-        response = requests.post(url, json=payload, headers=headers)
-        
-        if response.status_code == 200:
-            texto_final_revisado += response.json()['candidates'][0]['content']['parts'][0]['text'] + "\n\n"
-        else:
-            print(f"Erro no bloco {i+1}: {response.text}")
+def revisar_bloco(bloco, chave_google):
+    """Envia um bloco ao Gemini e devolve o texto revisado. Tenta de novo em caso de falha."""
+    payload = {"contents": [{"parts": [{"text": PROMPT_REVISAO + bloco}]}]}
+    headers = {"x-goog-api-key": chave_google, "Content-Type": "application/json"}
 
-    with open(caminho_saida, "w", encoding="utf-8") as f:
-        f.write(texto_final_revisado)
-        
-    print(f"\nSucesso! Arquivo final salvo em: {caminho_saida}")
+    for tentativa in range(1, TENTATIVAS + 1):
+        try:
+            resposta = requests.post(GEMINI_URL, json=payload, headers=headers, timeout=TIMEOUT_SEGUNDOS)
+            resposta.raise_for_status()
+            return resposta.json()["candidates"][0]["content"]["parts"][0]["text"]
+        except (requests.RequestException, KeyError, IndexError) as erro:
+            if tentativa == TENTATIVAS:
+                raise RuntimeError(f"Falha ao revisar bloco após {TENTATIVAS} tentativas: {erro}") from erro
+            time.sleep(2 ** tentativa)
 
-except Exception as e:
-    print(f"\nERRO: {e}")
+
+def main():
+    parser = argparse.ArgumentParser(description="Transcreve e organiza áudios de reuniões e palestras.")
+    parser.add_argument("audio", type=Path, help="arquivo de áudio (mp3, wav, m4a...)")
+    parser.add_argument("-o", "--saida", type=Path,
+                        help="arquivo .txt de saída (padrão: <audio>_transcricao.txt)")
+    args = parser.parse_args()
+
+    if not args.audio.is_file():
+        sys.exit(f"Arquivo de áudio não encontrado: {args.audio}")
+    saida = args.saida or args.audio.with_name(f"{args.audio.stem}_transcricao.txt")
+
+    chave_google, chave_assemblyai = carregar_chaves()
+    aai.settings.api_key = chave_assemblyai
+
+    print("Transcrevendo o áudio e identificando os palestrantes...")
+    texto = transcrever(args.audio)
+    if not texto.strip():
+        sys.exit("Nenhuma fala foi encontrada no áudio.")
+
+    blocos = dividir_em_blocos(texto)
+    revisados = []
+    for i, bloco in enumerate(blocos, start=1):
+        print(f"Revisando bloco {i}/{len(blocos)}...")
+        revisados.append(revisar_bloco(bloco, chave_google))
+
+    saida.write_text("\n\n".join(revisados), encoding="utf-8")
+    print(f"\nPronto! Arquivo salvo em: {saida}")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (RuntimeError, KeyboardInterrupt) as erro:
+        sys.exit(f"\nERRO: {erro}")
