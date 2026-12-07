@@ -1,0 +1,9 @@
+.env
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.mp3
+*.wav
+*.m4a
+*_transcricao.txt

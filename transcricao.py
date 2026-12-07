@@ -1,13 +1,31 @@
+import os
+import sys
+
 import assemblyai as aai
 import requests
-import os
+
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass
 
 # CONFIGURAÇÕES
-AQ_KEY = "KEY_DA_API_DO_GOOGLE"  # Substitua pelo seu API Key do Google
-aai.settings.api_key = "KEY_DA_API_DO_ASSEMBLYAI"  # Substitua pelo seu API Key do AssemblyAI
+# As chaves NUNCA ficam no código: vêm de variáveis de ambiente ou do arquivo .env
+# (veja .env.example). O .env está no .gitignore e não vai para o GitHub.
+GOOGLE_API_KEY = os.environ.get("GOOGLE_API_KEY")
+ASSEMBLYAI_API_KEY = os.environ.get("ASSEMBLYAI_API_KEY")
 
-caminho_audio = r"CAMINHO_DO_ARQUIVO_DE_AUDIO.mp3"  # Substitua pelo caminho do seu arquivo de áudio
-caminho_saida = r"CAMINHO_DO_ARQUIVO_DE_SAIDA.txt"  # Substitua pelo caminho do seu arquivo de saída
+if not GOOGLE_API_KEY or not ASSEMBLYAI_API_KEY:
+    sys.exit("Defina GOOGLE_API_KEY e ASSEMBLYAI_API_KEY no arquivo .env (veja .env.example).")
+
+aai.settings.api_key = ASSEMBLYAI_API_KEY
+
+if len(sys.argv) < 2:
+    sys.exit("Uso: python transcricao.py <arquivo_de_audio> [arquivo_de_saida.txt]")
+
+caminho_audio = sys.argv[1]
+caminho_saida = sys.argv[2] if len(sys.argv) > 2 else os.path.splitext(caminho_audio)[0] + "_transcricao.txt"
 
 def dividir_em_blocos(texto, caracteres_max=12000):
     paragrafos = texto.split('\n')
@@ -36,7 +54,7 @@ try:
     
     texto_final_revisado = ""
     url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent"
-    headers = {"x-goog-api-key": AQ_KEY, "Content-Type": "application/json"}
+    headers = {"x-goog-api-key": GOOGLE_API_KEY, "Content-Type": "application/json"}
 
     for i, bloco in enumerate(blocos):
         print(f"-> Processando bloco {i+1}/{len(blocos)}...")
