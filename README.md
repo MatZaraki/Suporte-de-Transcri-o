@@ -73,6 +73,19 @@ python transcricao.py reuniao.mp3 --so-transcricao   # só a transcrição fiel
 
 Os arquivos são salvos ao lado do áudio: `reuniao_transcricao.txt` e `reuniao_resposta.txt`.
 
+## Limites
+
+- **Painel:** áudios de até 2 GB (ajustável em `.streamlit/config.toml`).
+- **AssemblyAI:** até 2,2 GB por arquivo enviado e até 10 horas de áudio.
+- **Custo:** cada transcrição consome créditos da AssemblyAI e do Google. Acompanhe pelos painéis das duas contas.
+
+## Usar em outro computador
+
+1. Instale o Python (python.org, marcando "Add python.exe to PATH").
+2. Baixe este repositório (`git clone` ou "Code › Download ZIP" no GitHub).
+3. Copie o seu arquivo `.env` para a pasta. Ele não vai para o GitHub, então precisa ser levado à parte (pen drive, e-mail para você mesmo…).
+4. Dê dois cliques em `Abrir Dashboard.bat`. Na primeira vez ele instala tudo sozinho.
+
 ## Testes
 
 ```bash

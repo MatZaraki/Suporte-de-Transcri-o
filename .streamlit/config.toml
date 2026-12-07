@@ -1,0 +1,7 @@
+[server]
+# Tamanho máximo do áudio enviado pelo painel, em MB.
+# A AssemblyAI aceita até 2,2 GB por arquivo enviado do computador.
+maxUploadSize = 2000
+
+[browser]
+gatherUsageStats = false
