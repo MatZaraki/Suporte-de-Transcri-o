@@ -40,7 +40,14 @@ ASSEMBLYAI_API_KEY=sua_chave_da_assemblyai
 
 ### Painel (mais fácil)
 
-No Windows, dê dois cliques em **`Abrir Dashboard.bat`**. Na primeira vez ele instala o que falta. Ou rode:
+No Windows, abra o painel de um destes jeitos:
+
+- **Pelo Explorador de Arquivos:** dê dois cliques em **`Abrir Dashboard.bat`**.
+- **Pelo VS Code:** com esta pasta aberta, aperte **Ctrl+Shift+B**.
+
+Na primeira vez ele cria um ambiente próprio (`.venv`) e instala o que falta; isso leva alguns minutos. Depois, o navegador abre sozinho. Para fechar o painel, feche a janela preta (ou o terminal do VS Code).
+
+Em outros sistemas, rode:
 
 ```bash
 streamlit run dashboard.py
