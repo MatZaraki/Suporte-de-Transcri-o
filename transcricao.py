@@ -8,7 +8,8 @@ Fluxo:
 
 Uso:
     python transcricao.py reuniao.mp3
-    python transcricao.py reuniao.mp3 -o ata.txt
+    python transcricao.py reuniao.mp3 --palestrantes 3
+    python transcricao.py reuniao.mp3 --so-transcricao
 """
 
 import argparse
@@ -71,13 +72,39 @@ def dividir_em_blocos(texto, tamanho_maximo=TAMANHO_MAXIMO_BLOCO):
     return blocos
 
 
-def transcrever(caminho_audio):
-    """Transcreve o áudio em português, com uma linha por fala de cada palestrante."""
-    config = aai.TranscriptionConfig(speaker_labels=True, language_code="pt")
-    transcricao = aai.Transcriber().transcribe(str(caminho_audio), config=config)
-    if transcricao.status == aai.TranscriptStatus.error:
-        raise RuntimeError(f"A AssemblyAI não conseguiu transcrever: {transcricao.error}")
-    return "\n".join(f"Palestrante {fala.speaker}: {fala.text}" for fala in transcricao.utterances or [])
+def transcrever(caminho_audio, palestrantes=None):
+    """Transcreve o áudio em português e devolve a lista de falas.
+
+    Cada fala é um dicionário {"palestrante", "inicio_ms", "texto"}.
+    `palestrantes`: quantas pessoas falam no áudio, se você souber. Informar
+    esse número deixa a separação entre palestrantes mais precisa.
+    """
+    opcoes = {"speaker_labels": True, "language_code": "pt", "punctuate": True, "format_text": True}
+    if palestrantes:
+        opcoes["speakers_expected"] = int(palestrantes)
+    config = aai.TranscriptionConfig(**opcoes)
+    resultado = aai.Transcriber().transcribe(str(caminho_audio), config=config)
+    if resultado.status == aai.TranscriptStatus.error:
+        raise RuntimeError(f"A AssemblyAI não conseguiu transcrever: {resultado.error}")
+    return [
+        {"palestrante": fala.speaker, "inicio_ms": fala.start, "texto": fala.text}
+        for fala in resultado.utterances or []
+    ]
+
+
+def formatar_tempo(ms):
+    """Converte milissegundos em HH:MM:SS."""
+    segundos = int(ms // 1000)
+    return f"{segundos // 3600:02d}:{segundos % 3600 // 60:02d}:{segundos % 60:02d}"
+
+
+def formatar_falas(falas, com_tempo=True):
+    """Monta o texto da transcrição, uma fala por linha."""
+    linhas = []
+    for fala in falas:
+        prefixo = f"[{formatar_tempo(fala['inicio_ms'])}] " if com_tempo else ""
+        linhas.append(f"{prefixo}Palestrante {fala['palestrante']}: {fala['texto']}")
+    return "\n".join(linhas)
 
 
 def revisar_bloco(bloco, chave_google):
@@ -96,46 +123,60 @@ def revisar_bloco(bloco, chave_google):
             time.sleep(2 ** tentativa)
 
 
-def processar(caminho_audio, chave_google, ao_progredir=None):
-    """Transcreve o áudio e revisa o texto. Retorna o texto final.
+def processar(caminho_audio, chave_google=None, ao_progredir=None, palestrantes=None, organizar=True):
+    """Transcreve o áudio e, se `organizar` for True, gera a resposta organizada.
 
-    `ao_progredir(etapa, fracao)` é chamado a cada passo, para mostrar o progresso
-    (fração de 0 a 1).
+    Retorna {"transcricao": texto fiel com horários, "resposta": texto organizado ou None}.
+    `ao_progredir(etapa, fracao)` é chamado a cada passo (fração de 0 a 1).
     """
     avisar = ao_progredir or (lambda etapa, fracao: None)
 
     avisar("Transcrevendo o áudio e identificando os palestrantes...", 0.05)
-    texto = transcrever(caminho_audio)
-    if not texto.strip():
+    falas = transcrever(caminho_audio, palestrantes)
+    if not falas:
         raise RuntimeError("Nenhuma fala foi encontrada no áudio.")
+    resultado = {"transcricao": formatar_falas(falas, com_tempo=True), "resposta": None}
 
-    blocos = dividir_em_blocos(texto)
-    revisados = []
-    for i, bloco in enumerate(blocos, start=1):
-        avisar(f"Revisando o texto (parte {i} de {len(blocos)})...", 0.4 + 0.6 * (i - 1) / len(blocos))
-        revisados.append(revisar_bloco(bloco, chave_google))
+    if organizar:
+        if not chave_google:
+            raise RuntimeError("Falta a chave do Google para gerar a resposta organizada.")
+        blocos = dividir_em_blocos(formatar_falas(falas, com_tempo=False))
+        revisados = []
+        for i, bloco in enumerate(blocos, start=1):
+            avisar(f"Organizando a resposta (parte {i} de {len(blocos)})...",
+                   0.4 + 0.6 * (i - 1) / len(blocos))
+            revisados.append(revisar_bloco(bloco, chave_google))
+        resultado["resposta"] = "\n\n".join(revisados)
 
     avisar("Pronto!", 1.0)
-    return "\n\n".join(revisados)
+    return resultado
 
 
 def main():
     parser = argparse.ArgumentParser(description="Transcreve e organiza áudios de reuniões e palestras.")
     parser.add_argument("audio", type=Path, help="arquivo de áudio (mp3, wav, m4a...)")
-    parser.add_argument("-o", "--saida", type=Path,
-                        help="arquivo .txt de saída (padrão: <audio>_transcricao.txt)")
+    parser.add_argument("-p", "--palestrantes", type=int,
+                        help="quantas pessoas falam no áudio (deixa a separação mais precisa)")
+    parser.add_argument("--so-transcricao", action="store_true",
+                        help="gera só a transcrição fiel, sem a resposta organizada")
     args = parser.parse_args()
 
     if not args.audio.is_file():
         sys.exit(f"Arquivo de áudio não encontrado: {args.audio}")
-    saida = args.saida or args.audio.with_name(f"{args.audio.stem}_transcricao.txt")
 
     chave_google, chave_assemblyai = carregar_chaves()
     aai.settings.api_key = chave_assemblyai
 
-    texto_final = processar(args.audio, chave_google, ao_progredir=lambda etapa, fracao: print(etapa))
-    saida.write_text(texto_final, encoding="utf-8")
-    print(f"\nPronto! Arquivo salvo em: {saida}")
+    resultado = processar(args.audio, chave_google, ao_progredir=lambda etapa, fracao: print(etapa),
+                          palestrantes=args.palestrantes, organizar=not args.so_transcricao)
+
+    arquivo_transcricao = args.audio.with_name(f"{args.audio.stem}_transcricao.txt")
+    arquivo_transcricao.write_text(resultado["transcricao"], encoding="utf-8")
+    print(f"\nTranscrição fiel salva em: {arquivo_transcricao}")
+    if resultado["resposta"]:
+        arquivo_resposta = args.audio.with_name(f"{args.audio.stem}_resposta.txt")
+        arquivo_resposta.write_text(resultado["resposta"], encoding="utf-8")
+        print(f"Resposta organizada salva em: {arquivo_resposta}")
 
 
 if __name__ == "__main__":

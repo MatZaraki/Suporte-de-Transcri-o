@@ -46,16 +46,64 @@ def test_carregar_chaves_exige_variaveis(monkeypatch):
         transcricao.carregar_chaves()
 
 
-def test_processar_avisa_progresso_e_junta_blocos(monkeypatch):
-    monkeypatch.setattr(transcricao, "transcrever", lambda caminho: "Palestrante A: oi\nPalestrante B: olá")
-    monkeypatch.setattr(transcricao, "revisar_bloco", lambda bloco, chave: "revisado")
+FALAS = [
+    {"palestrante": "A", "inicio_ms": 0, "texto": "Bom dia a todos."},
+    {"palestrante": "B", "inicio_ms": 3_725_400, "texto": "Bom dia."},
+]
+
+
+def test_formatar_tempo():
+    assert transcricao.formatar_tempo(0) == "00:00:00"
+    assert transcricao.formatar_tempo(3_725_400) == "01:02:05"
+
+
+def test_formatar_falas_com_e_sem_tempo():
+    assert transcricao.formatar_falas(FALAS).splitlines() == [
+        "[00:00:00] Palestrante A: Bom dia a todos.",
+        "[01:02:05] Palestrante B: Bom dia.",
+    ]
+    assert transcricao.formatar_falas(FALAS, com_tempo=False).startswith("Palestrante A:")
+
+
+def test_processar_devolve_transcricao_e_resposta(monkeypatch):
+    monkeypatch.setattr(transcricao, "transcrever", lambda caminho, palestrantes=None: FALAS)
+    enviados = []
+    monkeypatch.setattr(transcricao, "revisar_bloco", lambda bloco, chave: enviados.append(bloco) or "Ata")
     etapas = []
-    texto = transcricao.processar("audio.mp3", "chave", ao_progredir=lambda e, f: etapas.append(f))
-    assert texto == "revisado"
+    resultado = transcricao.processar("a.mp3", "chave", ao_progredir=lambda e, f: etapas.append(f))
+    assert resultado["resposta"] == "Ata"
+    assert "[01:02:05] Palestrante B: Bom dia." in resultado["transcricao"]
+    assert "[" not in enviados[0]  # o Gemini recebe o texto sem horários
     assert etapas[0] < etapas[-1] == 1.0
 
 
+def test_processar_so_transcricao_nao_chama_gemini(monkeypatch):
+    monkeypatch.setattr(transcricao, "transcrever", lambda caminho, palestrantes=None: FALAS)
+    monkeypatch.setattr(transcricao, "revisar_bloco", lambda *a: pytest.fail("não devia revisar"))
+    resultado = transcricao.processar("a.mp3", organizar=False)
+    assert resultado["resposta"] is None and "Palestrante A" in resultado["transcricao"]
+
+
 def test_processar_sem_falas(monkeypatch):
-    monkeypatch.setattr(transcricao, "transcrever", lambda caminho: "  ")
+    monkeypatch.setattr(transcricao, "transcrever", lambda caminho, palestrantes=None: [])
     with pytest.raises(RuntimeError):
-        transcricao.processar("audio.mp3", "chave")
+        transcricao.processar("a.mp3", "chave")
+
+
+def test_transcrever_usa_numero_de_palestrantes(monkeypatch):
+    capturado = {}
+
+    class Config:
+        def __init__(self, **opcoes):
+            capturado.update(opcoes)
+
+    fala = type("Fala", (), {"speaker": "A", "start": 1500, "text": "Oi"})()
+    resultado = type("R", (), {"status": "ok", "utterances": [fala]})()
+    transcritor = type("T", (), {"transcribe": lambda self, caminho, config: resultado})
+    aai = transcricao.aai
+    monkeypatch.setattr(aai, "TranscriptionConfig", Config, raising=False)
+    monkeypatch.setattr(aai, "Transcriber", transcritor, raising=False)
+    monkeypatch.setattr(aai, "TranscriptStatus", type("S", (), {"error": "error"}), raising=False)
+    falas = transcricao.transcrever("a.mp3", palestrantes=3)
+    assert capturado["speakers_expected"] == 3 and capturado["language_code"] == "pt"
+    assert falas == [{"palestrante": "A", "inicio_ms": 1500, "texto": "Oi"}]

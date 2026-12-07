@@ -53,20 +53,25 @@ Em outros sistemas, rode:
 streamlit run dashboard.py
 ```
 
-O painel abre no navegador:
+O painel abre no navegador com duas áreas:
 
-1. escolha o arquivo de áudio (mp3, wav, m4a, ogg, mp4…);
-2. clique em **Transcrever** e acompanhe a barra de progresso;
-3. veja o resultado na tela, copie ou baixe em `.txt` ou `.md`.
+- **📤 Inserir áudio:** arraste o arquivo (mp3, wav, m4a, ogg, mp4…), ouça para conferir e clique em **Transcrever**. Em *Opções para mais precisão* dá para informar quantas pessoas falam, o que melhora a separação entre palestrantes.
+- **📥 Resultado e downloads:** acompanhe a barra de progresso e receba:
+  - **Transcrição fiel:** palavra por palavra, com quem falou e o horário de cada fala (`[00:12:34] Palestrante A: ...`);
+  - **Resposta organizada:** ata, palestra ou letra formatada, com a gramática corrigida e sem resumir o conteúdo;
+  - botões para baixar cada arquivo em `.txt`, ou **tudo de uma vez em `.zip`**.
 
 Se as chaves não estiverem no `.env`, o painel deixa digitá-las na barra lateral.
 
 ### Linha de comando
 
 ```bash
-python transcricao.py reuniao.mp3              # salva em reuniao_transcricao.txt
-python transcricao.py reuniao.mp3 -o ata.txt   # escolhe o arquivo de saída
+python transcricao.py reuniao.mp3                    # transcrição fiel + resposta organizada
+python transcricao.py reuniao.mp3 --palestrantes 3   # informa quantas pessoas falam
+python transcricao.py reuniao.mp3 --so-transcricao   # só a transcrição fiel
 ```
+
+Os arquivos são salvos ao lado do áudio: `reuniao_transcricao.txt` e `reuniao_resposta.txt`.
 
 ## Testes
 
