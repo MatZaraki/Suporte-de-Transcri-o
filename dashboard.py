@@ -4,21 +4,64 @@
 2. Clique em Transcrever.
 3. Veja e baixe a transcrição fiel e a resposta organizada.
 
-Para abrir:  streamlit run dashboard.py
-(no Windows: dois cliques em "Abrir Dashboard.bat", ou Ctrl+Shift+B no VS Code)
+Para abrir, qualquer um destes:
+- botão ▶️ do VS Code com este arquivo aberto, ou `python dashboard.py`
+- Ctrl+Shift+B no VS Code, ou dois cliques em "Abrir Dashboard.bat" (Windows)
+- streamlit run dashboard.py
 """
 
 import io
 import os
+import subprocess
+import sys
 import tempfile
+import threading
+import webbrowser
 import zipfile
 from datetime import datetime
 from pathlib import Path
 
-import assemblyai as aai
-import streamlit as st
+PASTA = Path(__file__).resolve().parent
 
-import transcricao
+
+def _rodando_dentro_do_streamlit():
+    try:
+        from streamlit.runtime import exists
+    except ImportError:
+        return False
+    return exists()
+
+
+def _abrir_pelo_python():
+    """Permite abrir o painel com `python dashboard.py` ou pelo botão ▶️ do VS Code.
+
+    Instala as dependências que faltarem no Python em uso e inicia o Streamlit.
+    """
+    try:
+        import assemblyai, dotenv, requests, streamlit  # noqa: F401
+    except ImportError:
+        print("Instalando as dependências (só na primeira vez, pode levar alguns minutos)...\n")
+        subprocess.check_call([sys.executable, "-m", "pip", "install", "-r", str(PASTA / "requirements.txt")])
+
+    print("\nAbrindo o painel em http://localhost:8501  (para fechar: Ctrl+C aqui no terminal)\n")
+    threading.Timer(4, webbrowser.open, args=["http://localhost:8501"]).start()
+    comando = [sys.executable, "-m", "streamlit", "run", str(Path(__file__).resolve()),
+               "--server.headless", "true", "--browser.gatherUsageStats", "false"]
+    try:
+        sys.exit(subprocess.call(comando, cwd=PASTA))
+    except KeyboardInterrupt:
+        sys.exit(0)
+
+
+if __name__ == "__main__" and not _rodando_dentro_do_streamlit():
+    _abrir_pelo_python()
+
+import assemblyai as aai  # noqa: E402
+import streamlit as st  # noqa: E402
+
+sys.path.insert(0, str(PASTA))
+
+import transcricao  # noqa: E402
 
 FORMATOS_ACEITOS = ["mp3", "wav", "m4a", "ogg", "flac", "aac", "mp4", "webm", "opus"]
 
