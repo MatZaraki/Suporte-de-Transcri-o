@@ -96,6 +96,29 @@ def revisar_bloco(bloco, chave_google):
             time.sleep(2 ** tentativa)
 
 
+def processar(caminho_audio, chave_google, ao_progredir=None):
+    """Transcreve o áudio e revisa o texto. Retorna o texto final.
+
+    `ao_progredir(etapa, fracao)` é chamado a cada passo, para mostrar o progresso
+    (fração de 0 a 1).
+    """
+    avisar = ao_progredir or (lambda etapa, fracao: None)
+
+    avisar("Transcrevendo o áudio e identificando os palestrantes...", 0.05)
+    texto = transcrever(caminho_audio)
+    if not texto.strip():
+        raise RuntimeError("Nenhuma fala foi encontrada no áudio.")
+
+    blocos = dividir_em_blocos(texto)
+    revisados = []
+    for i, bloco in enumerate(blocos, start=1):
+        avisar(f"Revisando o texto (parte {i} de {len(blocos)})...", 0.4 + 0.6 * (i - 1) / len(blocos))
+        revisados.append(revisar_bloco(bloco, chave_google))
+
+    avisar("Pronto!", 1.0)
+    return "\n\n".join(revisados)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Transcreve e organiza áudios de reuniões e palestras.")
     parser.add_argument("audio", type=Path, help="arquivo de áudio (mp3, wav, m4a...)")
@@ -110,18 +133,8 @@ def main():
     chave_google, chave_assemblyai = carregar_chaves()
     aai.settings.api_key = chave_assemblyai
 
-    print("Transcrevendo o áudio e identificando os palestrantes...")
-    texto = transcrever(args.audio)
-    if not texto.strip():
-        sys.exit("Nenhuma fala foi encontrada no áudio.")
-
-    blocos = dividir_em_blocos(texto)
-    revisados = []
-    for i, bloco in enumerate(blocos, start=1):
-        print(f"Revisando bloco {i}/{len(blocos)}...")
-        revisados.append(revisar_bloco(bloco, chave_google))
-
-    saida.write_text("\n\n".join(revisados), encoding="utf-8")
+    texto_final = processar(args.audio, chave_google, ao_progredir=lambda etapa, fracao: print(etapa))
+    saida.write_text(texto_final, encoding="utf-8")
     print(f"\nPronto! Arquivo salvo em: {saida}")
 
 

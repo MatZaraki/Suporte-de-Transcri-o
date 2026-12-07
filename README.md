@@ -1,6 +1,6 @@
 # Suporte de Transcrição
 
-Ferramenta de linha de comando que transforma o áudio de **reuniões, assembleias e palestras** em texto organizado, identificando quem falou o quê.
+Painel web e ferramenta de linha de comando que transformam o áudio de **reuniões, assembleias e palestras** em texto organizado, identificando quem falou o quê.
 
 ## Como funciona
 
@@ -37,6 +37,24 @@ ASSEMBLYAI_API_KEY=sua_chave_da_assemblyai
 > O `.env` está no `.gitignore`: suas chaves nunca vão para o GitHub.
 
 ## Uso
+
+### Painel (mais fácil)
+
+No Windows, dê dois cliques em **`Abrir Dashboard.bat`**. Na primeira vez ele instala o que falta. Ou rode:
+
+```bash
+streamlit run dashboard.py
+```
+
+O painel abre no navegador:
+
+1. escolha o arquivo de áudio (mp3, wav, m4a, ogg, mp4…);
+2. clique em **Transcrever** e acompanhe a barra de progresso;
+3. veja o resultado na tela, copie ou baixe em `.txt` ou `.md`.
+
+Se as chaves não estiverem no `.env`, o painel deixa digitá-las na barra lateral.
+
+### Linha de comando
 
 ```bash
 python transcricao.py reuniao.mp3              # salva em reuniao_transcricao.txt
