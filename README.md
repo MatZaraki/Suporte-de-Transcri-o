@@ -20,8 +20,8 @@ Painel web e ferramenta de linha de comando que transformam o áudio de **reuni�
 ## Instalação
 
 ```bash
-git clone https://github.com/MatZaraki/Suporte-de-Transcri-o.git
-cd Suporte-de-Transcri-o
+git clone https://github.com/MatZaraki/suporte-de-transcricao.git
+cd suporte-de-transcricao
 python -m venv .venv
 # Windows: .venv\Scripts\activate   |   Linux/macOS: source .venv/bin/activate
 pip install -r requirements.txt
