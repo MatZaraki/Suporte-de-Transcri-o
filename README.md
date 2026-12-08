@@ -1,5 +1,7 @@
 # Suporte de Transcrição
 
+[![Testes](https://github.com/MatZaraki/suporte-de-transcricao/actions/workflows/testes.yml/badge.svg)](https://github.com/MatZaraki/suporte-de-transcricao/actions/workflows/testes.yml) ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white) ![Streamlit](https://img.shields.io/badge/Streamlit-framework-555?logo=streamlit&logoColor=white) [![Licença: MIT](https://img.shields.io/badge/Licen%C3%A7a-MIT-green.svg)](LICENSE)
+
 Painel web e ferramenta de linha de comando que transformam o áudio de **reuniões, assembleias e palestras** em texto organizado, identificando quem falou o quê.
 
 ## Como funciona
@@ -92,3 +94,7 @@ Os arquivos são salvos ao lado do áudio: `reuniao_transcricao.txt` e `reuniao_
 pip install -r requirements-dev.txt
 pytest
 ```
+
+## Licença
+
+Distribuído sob a licença MIT. Veja o arquivo [LICENSE](LICENSE).
